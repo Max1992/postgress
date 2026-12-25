@@ -34,16 +34,19 @@ case "$1" in
     DEV_URL="${BASE_URL}/postgres${QUERY_PARAMS}"
 
     # 1. Создаём чистую временную базу из файлов
-    psql "$DEV_URL" -q -c "DROP DATABASE IF EXISTS \"$STAGE_DB\";" >/dev/null
-    python3 -u /usr/local/bin/restore.py "${BASE_URL}/${STAGE_DB}" "$FOLDER_PATH" >/dev/null
+    echo "[1/3] Building temporary stage database from '$FOLDER_PATH'..." >&2
+    PGOPTIONS="-c client_min_messages=warning" psql "$DEV_URL" -q -c "DROP DATABASE IF EXISTS \"$STAGE_DB\";"
+    python3 -u /usr/local/bin/restore.py "${BASE_URL}/${STAGE_DB}" "$FOLDER_PATH" >&2
 
     cleanup() {
-      psql "$DEV_URL" -q -c "DROP DATABASE IF EXISTS \"$STAGE_DB\";" >/dev/null 2>&1 || true
+      echo "[3/3] Cleaning up temporary stage database..." >&2
+      PGOPTIONS="-c client_min_messages=warning" psql "$DEV_URL" -q -c "DROP DATABASE IF EXISTS \"$STAGE_DB\";" >/dev/null 2>&1 || true
     }
     trap cleanup EXIT
 
     # 2. Генерируем SQL-миграцию через migra (--unsafe разрешает DROP/ALTER колонок и типов)
     # migra возвращает код 2, если есть отличия, и 0, если отличий нет — поэтому обрабатываем код возврата
+    echo "[2/3] Comparing target database with stage schema via migra..." >&2
     set +e
     DIFF_SQL=$(migra --unsafe "$TARGET_URL" "$STAGE_URL")
     MIGRA_EXIT=$?
@@ -56,7 +59,7 @@ case "$1" in
 
     if [ -n "$OUT_FILE" ]; then
       printf "%s\n" "$DIFF_SQL" > "$OUT_FILE"
-      echo "Migration script saved to: $OUT_FILE"
+      echo "Migration script saved to: $OUT_FILE" >&2
     else
       printf "%s\n" "$DIFF_SQL"
     fi
@@ -83,14 +86,17 @@ case "$1" in
     STAGE_URL="${BASE_URL}/${STAGE_DB}${QUERY_PARAMS}"
     DEV_URL="${BASE_URL}/postgres${QUERY_PARAMS}"
 
-    psql "$DEV_URL" -q -c "DROP DATABASE IF EXISTS \"$STAGE_DB\";" >/dev/null
-    python3 -u /usr/local/bin/restore.py "${BASE_URL}/${STAGE_DB}" "$SOURCE_PATH" >/dev/null
+    echo "[1/3] Building temporary stage database from '$SOURCE_PATH'..."
+    PGOPTIONS="-c client_min_messages=warning" psql "$DEV_URL" -q -c "DROP DATABASE IF EXISTS \"$STAGE_DB\";"
+    python3 -u /usr/local/bin/restore.py "${BASE_URL}/${STAGE_DB}" "$SOURCE_PATH"
 
     cleanup() {
-      psql "$DEV_URL" -q -c "DROP DATABASE IF EXISTS \"$STAGE_DB\";" >/dev/null 2>&1 || true
+      echo "[3/3] Cleaning up temporary stage database..."
+      PGOPTIONS="-c client_min_messages=warning" psql "$DEV_URL" -q -c "DROP DATABASE IF EXISTS \"$STAGE_DB\";" >/dev/null 2>&1 || true
     }
     trap cleanup EXIT
 
+    echo "[2/3] Comparing target database with stage schema via migra..."
     set +e
     DIFF_SQL=$(migra --unsafe "$TARGET_URL" "$STAGE_URL")
     MIGRA_EXIT=$?

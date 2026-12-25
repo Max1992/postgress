@@ -1,7 +1,7 @@
 FROM postgres:16-alpine
 
-RUN apk add --no-cache python3 py3-pip py3-psycopg2 py3-setuptools \
-    && pip3 install --no-cache-dir --break-system-packages migra
+RUN apk add --no-cache python3 py3-pip py3-psycopg2 \
+    && pip3 install --no-cache-dir --break-system-packages "setuptools<81" migra
 
 COPY dump.py restore.py entrypoint.sh /usr/local/bin/
 
