@@ -74,21 +74,21 @@ docker build -t pg-ext .
 
 ## 5. Работа с данными таблиц
 
-В рабочей директории с данными должен находиться файл **`tables.txt`** со списком таблиц (по одному имени в строке в формате `schema.table_name`; поддерживаются пустые строки и комментарии `#`).
-
 ### Выгрузка данных по списку (`dump-data.ps1`)
-Берёт список таблиц из `<TargetDir>\tables.txt` и выгружает данные в CSV-файлы (UTF-8 с заголовками) в подпапку `<TargetDir>\data`:
+Берёт список таблиц из файла `-TablesFile` (по умолчанию `tables.txt` в текущей директории; формат: `schema.table_name` по одному на строку, поддерживаются комментарии `#`) и выгружает данные в CSV-файлы (UTF-8 с заголовками) напрямую в папку `-TargetDir`:
 
 ```powershell
-.\dump-data.ps1 -ServerName "host.docker.internal" -DatabaseName "AVON_231226" -UserName "postgres" -Password "pwd" -TargetDir "C:\work\pg\AVON_231226"
+.\dump-data.ps1 -ServerName "host.docker.internal" -DatabaseName "AVON_231226" -UserName "postgres" -Password "pwd" -TargetDir "C:\work\pg\data" -TablesFile "C:\work\pg\tables.txt"
 ```
 
 ### Загрузка данных обратно (`restore-data.ps1`)
-В единой транзакции отключает триггеры, очищает целевые таблицы, загружает данные из `<SourceDir>\data` по списку `<SourceDir>\tables.txt` и актуализирует счётчики последовательностей (`SERIAL` / `IDENTITY`):
+Автоматически находит все `.csv` файлы в папке `-SourceDir`, в единой транзакции отключает триггеры, очищает целевые таблицы, загружает данные и актуализирует счётчики последовательностей (`SERIAL` / `IDENTITY`):
 
 ```powershell
-.\restore-data.ps1 -ServerName "host.docker.internal" -DatabaseName "AVON_231226" -UserName "postgres" -Password "pwd" -SourceDir "C:\work\pg\AVON_231226"
+.\restore-data.ps1 -ServerName "host.docker.internal" -DatabaseName "AVON_231226" -UserName "postgres" -Password "pwd" -SourceDir "C:\work\pg\data"
 ```
+
+*(Примечание: при загрузке данных в набор выгруженных таблиц должны входить все дочерние таблицы, ссылающиеся на очищаемые справочники по внешним ключам, иначе PostgreSQL заблокирует `TRUNCATE`).*
 
 ---
 
@@ -117,7 +117,7 @@ docker build -t pg-ext .
 ```sql
 SELECT 
     table_schema || '.' || table_name AS "tblName",
-    (xpath('/row/cnt/text()', xml_count))::text::bigint AS row_count
+    ((xpath('/row/cnt/text()', xml_count))[1])::text::bigint AS row_count
 FROM (
     SELECT 
         table_schema,
