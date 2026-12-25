@@ -77,11 +77,11 @@ Set-ExecutionPolicy -Scope CurrentUser -ExecutionPolicy RemoteSigned
 .\diff.ps1 -ServerName "host.docker.internal" -DatabaseName "AVON_231226" -UserName "postgres" -Password "pwd" -Direction --from-db -OutFile "C:\work\pg\revert.sql" -SourceDir "C:\work\pg"
 ```
 
-### Применение файла миграции (`update.ps1`)
-Накатывает указанный SQL-файл `-SqlFile` на целевую БД в **единой транзакции** (`--single-transaction`) с остановкой при первой ошибке и выводом выполняемых запросов в лог:
+### Применение файла миграции (`migrate.ps1`)
+Накатывает указанный SQL-файл `-MigrateFile` на целевую БД в **единой транзакции** (`--single-transaction`) с остановкой при первой ошибке и выводом выполняемых запросов в лог:
 
 ```powershell
-.\update.ps1 -ServerName "host.docker.internal" -DatabaseName "AVON_231226" -UserName "postgres" -Password "pwd" -SqlFile "C:\work\pg\migrate.sql"
+.\migrate.ps1 -ServerName "host.docker.internal" -DatabaseName "AVON_231226" -UserName "postgres" -Password "pwd" -MigrateFile "C:\work\pg\migrate.sql"
 ```
 
 ---
@@ -131,7 +131,7 @@ Set-ExecutionPolicy -Scope CurrentUser -ExecutionPolicy RemoteSigned
 ```sql
 SELECT 
     table_schema || '.' || table_name AS "tblName",
-    ((xpath('/row/cnt/text()', xml_count)))::text::bigint AS row_count
+    ((xpath('/row/cnt/text()', xml_count))[1])::text::bigint AS row_count
 FROM (
     SELECT 
         table_schema,

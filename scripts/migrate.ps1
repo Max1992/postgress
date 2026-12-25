@@ -3,10 +3,10 @@ param(
     [Parameter(Mandatory=$true)] [string]$DatabaseName,
     [Parameter(Mandatory=$true)] [string]$UserName,
     [Parameter(Mandatory=$true)] [string]$Password,
-    [Parameter(Mandatory=$true)] [string]$SqlFile
+    [Parameter(Mandatory=$true)] [string]$MigrateFile
 )
 
-$FullSqlPath = (Resolve-Path $SqlFile).Path
+$FullSqlPath = (Resolve-Path $MigrateFile).Path
 $ParentDir = Split-Path -Path $FullSqlPath -Parent
 $FileName = Split-Path -Path $FullSqlPath -Leaf
 
