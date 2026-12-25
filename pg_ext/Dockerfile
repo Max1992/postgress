@@ -1,8 +1,10 @@
 FROM postgres:16-alpine
 
-RUN apk add --no-cache python3
+RUN apk add --no-cache python3 py3-pip py3-psycopg2 py3-setuptools \
+    && pip3 install --no-cache-dir --break-system-packages migra
 
 COPY dump.py restore.py entrypoint.sh /usr/local/bin/
-RUN chmod +x /usr/local/bin/entrypoint.sh
+
+RUN chmod +x /usr/local/bin/dump.py /usr/local/bin/restore.py /usr/local/bin/entrypoint.sh
 
 ENTRYPOINT ["entrypoint.sh"]
