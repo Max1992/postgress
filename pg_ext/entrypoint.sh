@@ -80,74 +80,37 @@ case "$1" in
     fi
     ;;
   update)
-    if [ "$#" -lt 2 ]; then
-      echo "Usage: update <target_db_url> [sql_file | <--from-folder|--from-db> [folder_path=/out]]"
+    if [ "$#" -lt 3 ]; then
+      echo "Usage: update <target_db_url> <sql_file>"
       exit 1
     fi
     TARGET_URL="$2"
-    SOURCE_PATH="/out"
-    DIRECTION=""
+    SQL_FILE="$3"
 
-    shift 2
-    for arg in "$@"; do
-      case "$arg" in
-        --from-folder|--from-db) DIRECTION="$arg" ;;
-        *)                       SOURCE_PATH="$arg" ;;
-      esac
-    done
-
-    # Вариант 1: Передан готовый .sql файл миграции — накатываем напрямую без флага направления
-    if [ -f "$SOURCE_PATH" ]; then
-      echo "Applying migration file: $SOURCE_PATH..."
-      exec psql "$TARGET_URL" -v ON_ERROR_STOP=1 --single-transaction -f "$SOURCE_PATH"
-    fi
-
-    # Вариант 2: Сравнение с папкой — требуем явный флаг направления
-    if [ -z "$DIRECTION" ]; then
-      echo "Error: Direction flag is required! Specify either --from-folder (folder -> DB) or --from-db (DB -> folder)." >&2
+    if [ ! -f "$SQL_FILE" ]; then
+      echo "Error: Migration file not found: $SQL_FILE" >&2
       exit 1
     fi
 
-    BASE_URL=$(echo "$TARGET_URL" | sed -E 's|^([^?]+)/[^/?]+(\?.*)?$|\1|')
-    QUERY_PARAMS=$(echo "$TARGET_URL" | sed -nE 's|^[^?]+(\?.*)$|\1|p')
+    # Безопасно извлекаем хост, порт и имя базы (без пароля) для отображения в логе
+    TARGET_INFO=$(python3 -c "
+import sys
+from urllib.parse import urlparse
+u = urlparse(sys.argv[1])
+host = u.hostname or 'localhost'
+port = u.port or 5432
+db = u.path.lstrip('/')
+print(f'{host}:{port} -> database \"{db}\"')
+" "$TARGET_URL")
 
-    STAGE_DB="_migra_stage_tmp"
-    STAGE_URL="${BASE_URL}/${STAGE_DB}${QUERY_PARAMS}"
-    DEV_URL="${BASE_URL}/postgres${QUERY_PARAMS}"
-
-    echo "[1/3] Building temporary stage database from '$SOURCE_PATH'..."
-    PGOPTIONS="-c client_min_messages=warning" psql "$DEV_URL" -q -c "DROP DATABASE IF EXISTS \"$STAGE_DB\";"
-    python3 -u /usr/local/bin/restore.py "${BASE_URL}/${STAGE_DB}" "$SOURCE_PATH"
-
-    cleanup() {
-      echo "[3/3] Cleaning up temporary stage database..."
-      PGOPTIONS="-c client_min_messages=warning" psql "$DEV_URL" -q -c "DROP DATABASE IF EXISTS \"$STAGE_DB\";" >/dev/null 2>&1 || true
-    }
-    trap cleanup EXIT
-
-    echo "[2/3] Comparing schemas via migra ($DIRECTION)..."
-    set +e
-    if [ "$DIRECTION" = "--from-db" ]; then
-      DIFF_SQL=$(migra --unsafe "$STAGE_URL" "$TARGET_URL")
-    else
-      DIFF_SQL=$(migra --unsafe "$TARGET_URL" "$STAGE_URL")
-    fi
-    MIGRA_EXIT=$?
-    set -e
-
-    if [ "$MIGRA_EXIT" -ne 0 ] && [ "$MIGRA_EXIT" -ne 2 ]; then
-      echo "Error running migra (exit code $MIGRA_EXIT)" >&2
-      exit "$MIGRA_EXIT"
-    fi
-
-    if [ -z "$DIFF_SQL" ]; then
-      echo "Database is already up to date. No changes required."
-      exit 0
-    fi
-
-    echo "Applying generated changes to target database..."
-    printf "%s\n" "$DIFF_SQL" | psql "$TARGET_URL" -v ON_ERROR_STOP=1 --single-transaction
-    echo "Database updated successfully!"
+    echo "=== Applying migration file: $SQL_FILE ==="
+    echo "=== Target: $TARGET_INFO ==="
+    psql "$TARGET_URL" \
+      -v ON_ERROR_STOP=1 \
+      -v ECHO=queries \
+      --single-transaction \
+      -f "$SQL_FILE"
+    echo "=== Migration completed successfully! ==="
     ;;
   *)
     exec "$@"
