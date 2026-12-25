@@ -79,6 +79,20 @@ case "$1" in
       printf "%s\n" "$DIFF_SQL"
     fi
     ;;
+  dump-data)
+    if [ "$#" -lt 3 ]; then
+      echo "Usage: dump-data <db_url> <tables_list_file> [output_dir=/out/data]"
+      exit 1
+    fi
+    exec python3 -u /usr/local/bin/dump_data.py "$2" "$3" "${4:-/out/data}"
+    ;;
+  restore-data)
+    if [ "$#" -lt 3 ]; then
+      echo "Usage: restore-data <db_url> <tables_list_file> [data_dir=/out/data]"
+      exit 1
+    fi
+    exec python3 -u /usr/local/bin/restore_data.py "$2" "$3" "${4:-/out/data}"
+    ;;
   update)
     if [ "$#" -lt 3 ]; then
       echo "Usage: update <target_db_url> <sql_file>"
