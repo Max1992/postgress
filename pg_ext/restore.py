@@ -22,10 +22,15 @@ if url.password:
 
 def wrap_constraint_if_not_exists(match: re.Match) -> str:
     full_stmt = match.group(0).strip()
-    clean_con_name = match.group(1).strip('"').replace("'", "''")
+    table_ref = match.group(1).strip().replace("'", "''")
+    clean_con_name = match.group(2).strip('"').replace("'", "''")
     return (
         f"DO $$ BEGIN\n"
-        f"    IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = '{clean_con_name}') THEN\n"
+        f"    IF NOT EXISTS (\n"
+        f"        SELECT 1 FROM pg_constraint\n"
+        f"        WHERE conname = '{clean_con_name}'\n"
+        f"          AND conrelid = '{table_ref}'::regclass\n"
+        f"    ) THEN\n"
         f"        {full_stmt}\n"
         f"    END IF;\n"
         f"END $$;"
@@ -69,7 +74,7 @@ def make_idempotent(sql_text: str) -> str:
         flags=re.MULTILINE
     )
     sql_text = re.sub(
-        r'^ALTER TABLE\b[\s\S]*?\bADD CONSTRAINT\s+("[^"]+"|\S+)[\s\S]*?;',
+        r'^ALTER TABLE(?:\s+ONLY)?\s+(.+?)\s+ADD CONSTRAINT\s+("[^"]+"|\S+)[\s\S]*?;',
         wrap_constraint_if_not_exists,
         sql_text,
         flags=re.MULTILINE
