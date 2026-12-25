@@ -34,13 +34,24 @@ docker run --rm -v "/[путь_к_папке]:/out" pg-ext restore "postgresql:/
 
 ### 4. Запись логов выполнения в файл (опционально)
 
-Чтобы сохранить весь консольный вывод и возможные ошибки в лог-файл на хост-машине, добавьте в конец команды `> dump.log 2>&1`:
+Синтаксис сохранения консольного вывода в файл зависит от используемого терминала:
 
-```bash
-docker run --rm -v "/[путь_к_папке]:/out" pg-ext dump "postgresql://[username]:[password]@[server]:5432/[databasename]" > dump.log 2>&1
-```
+* **Linux / macOS / Git Bash:**
+  ```bash
+  docker run --rm -v "/[путь_к_папке]:/out" pg-ext dump "postgresql://[username]:[password]@[server]:5432/[databasename]" > dump.log 2>&1
+  ```
 
-*(Примечание: не используйте флаг `-t` при перенаправлении вывода в файл, чтобы избежать попадания лишних управляющих символов в лог).*
+* **Windows PowerShell:**
+  ```powershell
+  docker run --rm -v "/[путь_к_папке]:/out" pg-ext dump "postgresql://[username]:[password]@[server]:5432/[databasename]" *> dump.log
+  ```
+
+* **Windows CMD (командная строка):**
+  ```cmd
+  docker run --rm -v "/[путь_к_папке]:/out" pg-ext dump "postgresql://[username]:[password]@[server]:5432/[databasename]" > dump.log
+  ```
+
+*(Примечание: не используйте флаг `-t` при перенаправлении вывода в файл, чтобы избежать попадания лишних управляющих символов в лог. В Windows CMD не используйте конструкцию `2>&1` в конце команды — из-за особенностей парсинга амперсанда она может создавать пустой файл `$!` вместо записи ошибок).*
 
 ---
 
