@@ -1,120 +1,131 @@
-# Окружение для работы с PostgreSQL и pgAdmin (`pg_ext`)
+# Утилиты для работы со схемой и данными PostgreSQL (`pg-tools`)
 
-Набор инструментов в Docker для локальной работы с базой данных PostgreSQL через веб-интерфейс pgAdmin, а также утилита **`pg_ext`** (на базе Python, `psql` и **migra**) для выгрузки/восстановления структуры и данных, генерации SQL-миграций и их безопасного применения.
+Набор PowerShell-скриптов на базе Docker-образа **`pg-ext`** (Python, `psql` и **migra**) для выгрузки и восстановления структуры и данных PostgreSQL, генерации SQL-миграций и их безопасного транзакционного применения.
 
 ---
 
-## Утилита `pg_ext`
+## 1. Подготовка и сборка образа
 
-Позволяет управлять схемой и данными PostgreSQL без необходимости устанавливать клиентские утилиты БД и `migra` локально. В командах работы со структурой по умолчанию используется директория **`/out`**, а в командах работы с данными — **`/out/data`**.
+Перед первым использованием соберите локальный Docker-образ (выполните в директории с `Dockerfile`):
 
-### 1. Сборка образа
-
-Выполните в директории с `Dockerfile`:
-
-```bash
+```powershell
 docker build -t pg-ext .
 ```
 
----
-
-### 2. Работа со структурой базы данных
-
-#### Выгрузка структуры (`dump`)
-Сохраняет дамп структуры из указанной базы в примонтированную локальную папку (по умолчанию в `/out`):
-
-```bash
-docker run --rm -v "/[путь_к_папке]:/out" pg-ext dump "postgresql://[username]:[password]@[server]:5432/[databasename]"
-```
-
-*(При необходимости можно указать другую директорию внутри контейнера вторым аргументом: `dump "<db_url>" /custom_dir`).*
-
-#### Восстановление структуры (`restore`)
-Разворачивает сохранённый дамп структуры (по умолчанию из `/out`) в целевую базу данных:
-
-```bash
-docker run --rm -v "/[путь_к_папке]:/out" pg-ext restore "postgresql://[username]:[password]@host.docker.internal:5432/[databasename]"
-```
+*(Совет: добавьте папку `pg-tools` в системную переменную среды `PATH` в Windows — тогда скрипты можно будет вызывать из любой директории проекта без указания полного пути к ним).*
 
 ---
 
-### 3. Работа с данными таблиц
+## 2. Общие параметры скриптов
 
-#### Выгрузка данных по списку таблиц (`dump-data`)
-Выгружает данные только для таблиц, перечисленных в файле `<tables_list_file>` (по умолчанию сохраняет в `/out/data`):
+Все скрипты автоматически экранируют спецсимволы в пароле и по умолчанию используют текущую рабочую директорию (`(Get-Location).Path`).
 
-```bash
-docker run --rm -v "/[путь_к_папке]:/out" pg-ext dump-data "postgresql://[username]:[password]@[server]:5432/[databasename]" /out/tables.txt
-```
-
-#### Загрузка данных по списку таблиц (`restore-data`)
-Восстанавливает данные для таблиц из `<tables_list_file>` (по умолчанию берёт файлы из `/out/data`):
-
-```bash
-docker run --rm -v "/[путь_к_папке]:/out" pg-ext restore-data "postgresql://[username]:[password]@host.docker.internal:5432/[databasename]" /out/tables.txt
-```
-
-*(Третьим аргументом в `dump-data` и `restore-data` можно переопределить директорию с данными, например `/out/custom_data`).*
+**Обязательные параметры подключения для всех команд:**
+* **`-ServerName`** — адрес сервера БД (например, `host.docker.internal` для локального сервера или IP/домен удалённого сервера).
+* **`-DatabaseName`** — имя базы данных (в скриптах структуры также используется как имя подпапки для файлов).
+* **`-UserName`** — имя пользователя PostgreSQL.
+* **`-Password`** — пароль пользователя (может содержать любые спецсимволы).
 
 ---
 
-### 4. Генерация и применение SQL-миграций
+## 3. Работа со структурой базы данных
 
-#### Генерация SQL-миграции (`diff`)
-Сравнивает целевую базу данных со структурой в папке (по умолчанию `/out`, разворачивая её во временную БД `_migra_stage_tmp`) и формирует SQL-скрипт миграции через `migra --unsafe`.
+### Выгрузка схемы (`dump.ps1`)
+Создаёт при необходимости директорию `-OutputDir` и выгружает структуру БД по отдельным `.sql` файлам в подпапку `<OutputDir>\<DatabaseName>`:
 
-**Обязательный флаг направления:**
+```powershell
+.\dump.ps1 -ServerName "host.docker.internal" -DatabaseName "AVON_231226" -UserName "postgres" -Password "pwd" -OutputDir "C:\work\pg"
+```
+
+### Развёртывание схемы с нуля (`restore.ps1`)
+Создаёт целевую БД (если она отсутствует) и разворачивает структуру из `<SourceDir>\<DatabaseName>`:
+
+```powershell
+.\restore.ps1 -ServerName "host.docker.internal" -DatabaseName "AVON_231226" -UserName "postgres" -Password "pwd" -SourceDir "C:\work\pg"
+```
+
+---
+
+## 4. Генерация и применение SQL-миграций
+
+### Генерация файла миграции (`diff.ps1`)
+Сравнивает целевую БД с папкой `<SourceDir>\<DatabaseName>` (разворачивая её во временную БД `_migra_stage_tmp`) и сохраняет SQL-скрипт изменений в `<SourceDir>\<OutFile>` (по умолчанию `migrate.sql`).
+
+**Обязательный флаг направления (`-Direction`):**
 * **`--from-folder`** — привести БД к виду файлов из папки (миграция «папка → БД»).
 * **`--from-db`** — сгенерировать обратную миграцию (привести структуру папки к виду текущей БД, «БД → папка»).
 
-* **Вывести SQL-миграцию в консоль (`stdout`):**
-  ```bash
-  docker run --rm -v "/[путь_к_папке]:/out" pg-ext diff "postgresql://[username]:[password]@host.docker.internal:5432/[databasename]" --from-folder
-  ```
+```powershell
+# Обновление БД под локальные файлы
+.\diff.ps1 -ServerName "host.docker.internal" -DatabaseName "AVON_231226" -UserName "postgres" -Password "pwd" -Direction --from-folder -OutFile "migrate.sql" -SourceDir "C:\work\pg"
 
-* **Сохранить SQL-миграцию сразу в `.sql` файл внутри примонтированной папки:**
-  ```bash
-  docker run --rm -v "/[путь_к_папке]:/out" pg-ext diff "postgresql://[username]:[password]@host.docker.internal:5432/[databasename]" --from-folder /out/migration.sql
-  ```
+# Обратная миграция от БД к папке
+.\diff.ps1 -ServerName "host.docker.internal" -DatabaseName "AVON_231226" -UserName "postgres" -Password "pwd" -Direction --from-db -OutFile "revert.sql" -SourceDir "C:\work\pg"
+```
 
-*(Примечание: прогресс выполнения `[1/3] ... [3/3]` выводится в `stderr`, поэтому при перенаправлении `> migration.sql` в файл попадёт только чистый SQL-код. Аргументы `--from-folder`/`--from-db`, `*.sql` и путь к нестандартной папке `/custom_dir` после URL можно указывать в любом порядке).*
+### Применение файла миграции (`update.ps1`)
+Накатывает указанный SQL-файл `-SqlFile` на целевую БД в **единой транзакции** (`--single-transaction`) с остановкой при первой ошибке и выводом выполняемых запросов в лог:
 
-#### Применение SQL-миграции (`update`)
-Накатывает указанный `.sql` файл миграции на целевую базу данных в **единой транзакции** (`--single-transaction`) с остановкой при первой ошибке (`ON_ERROR_STOP=1`) и выводом выполняемых запросов в лог (`ECHO=queries`). В начале лога выводится целевой хост, порт и имя БД (пароль маскируется). Путь к файлу миграции является **обязательным аргументом**:
-
-```bash
-docker run --rm -v "/[путь_к_папке]:/out" pg-ext update "postgresql://[username]:[password]@host.docker.internal:5432/[databasename]" /out/migration.sql
+```powershell
+.\update.ps1 -ServerName "host.docker.internal" -DatabaseName "AVON_231226" -UserName "postgres" -Password "pwd" -SqlFile "C:\work\pg\migrate.sql"
 ```
 
 ---
 
-### 5. Запись логов выполнения в файл (опционально)
+## 5. Работа с данными таблиц
 
-Синтаксис сохранения консольного вывода в файл на хост-машине зависит от используемого терминала:
+В рабочей директории с данными должен находиться файл **`tables.txt`** со списком таблиц (по одному имени в строке в формате `schema.table_name`; поддерживаются пустые строки и комментарии `#`).
 
-* **Linux / macOS / Git Bash:**
-  ```bash
-  docker run --rm -v "/[путь_к_папке]:/out" pg-ext dump "postgresql://[username]:[password]@[server]:5432/[databasename]" > dump.log 2>&1
-  ```
+### Выгрузка данных по списку (`dump-data.ps1`)
+Берёт список таблиц из `<TargetDir>\tables.txt` и выгружает данные в CSV-файлы (UTF-8 с заголовками) в подпапку `<TargetDir>\data`:
 
-* **Windows PowerShell:**
-  ```powershell
-  docker run --rm -v "/[путь_к_папке]:/out" pg-ext dump "postgresql://[username]:[password]@[server]:5432/[databasename]" *> dump.log
-  ```
+```powershell
+.\dump-data.ps1 -ServerName "host.docker.internal" -DatabaseName "AVON_231226" -UserName "postgres" -Password "pwd" -TargetDir "C:\work\pg\AVON_231226"
+```
 
-* **Windows CMD (командная строка):**
-  ```cmd
-  docker run --rm -v "/[путь_к_папке]:/out" pg-ext dump "postgresql://[username]:[password]@[server]:5432/[databasename]" > dump.log
-  ```
+### Загрузка данных обратно (`restore-data.ps1`)
+В единой транзакции отключает триггеры, очищает целевые таблицы, загружает данные из `<SourceDir>\data` по списку `<SourceDir>\tables.txt` и актуализирует счётчики последовательностей (`SERIAL` / `IDENTITY`):
 
-*(Примечание: не используйте флаг `-t` при перенаправлении вывода в файл, чтобы избежать попадания лишних управляющих символов в лог. В Windows CMD не используйте конструкцию `2>&1` в конце команды — из-за особенностей парсинга амперсанда она может создавать пустой файл `$!` вместо записи ошибок).*
+```powershell
+.\restore-data.ps1 -ServerName "host.docker.internal" -DatabaseName "AVON_231226" -UserName "postgres" -Password "pwd" -SourceDir "C:\work\pg\AVON_231226"
+```
 
 ---
 
-## Примечания по параметрам и сборке
+## 6. Запись логов выполнения в файл (опционально)
 
-* **`/[путь_к_папке]`** — абсолютный путь к локальной директории на вашем компьютере (например, `C:/dumps` в Windows или `/Users/name/dumps` в macOS/Linux).
-* **`[username]:[password]`** — логин и пароль пользователя PostgreSQL. Для команды `diff` пользователь должен иметь права на создание/удаление баз данных (`CREATEDB`) и доступ к системной БД `postgres`, так как создаётся временная база `_migra_stage_tmp`.
-* **`[server]`** — адрес сервера БД (`host.docker.internal`, если база запущена локально на хосте, или имя контейнера, если в общей Docker-сети).
-* **`[databasename]`** — имя целевой базы данных. При необходимости отключить SSL передайте параметр в URL: `postgresql://.../db?sslmode=disable`.
-* **Формат переноса строк (для Windows):** файлы скриптов (`entrypoint.sh`, `dump.py`, `restore.py`, `dump_data.py`, `restore_data.py`) должны использовать окончания строк **Unix (`LF`)**, а не Windows (`CRLF`). Если при запуске контейнера возникает ошибка `exec /usr/local/bin/entrypoint.sh: no such file or directory`, переведите формат конца строк в `LF` в вашем редакторе (например, в Notepad++: *Правка → Формат конца строк → Unix (LF)*) и пересоберите образ.
+Для сохранения полного вывода любого скрипта в лог-файл в PowerShell используйте оператор `*>`:
+
+```powershell
+.\dump.ps1 -ServerName "host.docker.internal" -DatabaseName "AVON_231226" -UserName "postgres" -Password "pwd" *> dump.log
+```
+
+---
+
+## Примечания
+
+* Для работы `diff.ps1` пользователь PostgreSQL должен иметь права на создание и удаление баз данных (`CREATEDB`) и доступ к системной БД `postgres`.
+* При редактировании внутренних файлов образа (`entrypoint.sh`, `*.py`) в Windows сохраняйте окончания строк в формате **Unix (`LF`)**.
+
+---
+
+## Полезные SQL-запросы
+
+### Подсчёт точного количества строк во всех таблицах БД
+Удобно для сверки объёма данных до и после выгрузки/загрузки (`dump-data.ps1` / `restore-data.ps1`), а также для быстрого формирования списка таблиц `tables.txt`:
+
+```sql
+SELECT 
+    table_schema || '.' || table_name AS "tblName",
+    (xpath('/row/cnt/text()', xml_count))::text::bigint AS row_count
+FROM (
+    SELECT 
+        table_schema,
+        table_name,
+        query_to_xml(format('SELECT count(*) AS cnt FROM %I.%I', table_schema, table_name), false, true, '') AS xml_count
+    FROM information_schema.tables
+    WHERE table_schema NOT IN ('pg_catalog', 'information_schema')
+      AND table_type = 'BASE TABLE'
+) t
+ORDER BY row_count DESC;
+```
