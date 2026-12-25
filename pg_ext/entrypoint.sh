@@ -17,15 +17,29 @@ case "$1" in
     exec python3 -u /usr/local/bin/restore.py "$2" "${3:-/out}"
     ;;
   diff)
-    if [ "$#" -lt 2 ]; then
-      echo "Usage: diff <target_db_url> [output_sql_file] [folder_path=/out]"
+    if [ "$#" -lt 3 ]; then
+      echo "Usage: diff <target_db_url> <--from-files|--from-db> [output_sql_file] [folder_path=/out]"
       exit 1
     fi
     TARGET_URL="$2"
-    OUT_FILE="$3"
-    FOLDER_PATH="${4:-/out}"
+    OUT_FILE=""
+    FOLDER_PATH="/out"
+    DIRECTION=""
 
-    # Отделяем базовый URL (без имени БД и параметров) и сами параметры (?...)
+    shift 2
+    for arg in "$@"; do
+      case "$arg" in
+        --from-files|--from-db) DIRECTION="$arg" ;;
+        *.sql)                  OUT_FILE="$arg" ;;
+        *)                      FOLDER_PATH="$arg" ;;
+      esac
+    done
+
+    if [ -z "$DIRECTION" ]; then
+      echo "Error: Direction flag is required! Specify either --from-files (files -> DB) or --from-db (DB -> files)." >&2
+      exit 1
+    fi
+
     BASE_URL=$(echo "$TARGET_URL" | sed -E 's|^([^?]+)/[^/?]+(\?.*)?$|\1|')
     QUERY_PARAMS=$(echo "$TARGET_URL" | sed -nE 's|^[^?]+(\?.*)$|\1|p')
 
@@ -33,7 +47,6 @@ case "$1" in
     STAGE_URL="${BASE_URL}/${STAGE_DB}${QUERY_PARAMS}"
     DEV_URL="${BASE_URL}/postgres${QUERY_PARAMS}"
 
-    # 1. Создаём чистую временную базу из файлов
     echo "[1/3] Building temporary stage database from '$FOLDER_PATH'..." >&2
     PGOPTIONS="-c client_min_messages=warning" psql "$DEV_URL" -q -c "DROP DATABASE IF EXISTS \"$STAGE_DB\";"
     python3 -u /usr/local/bin/restore.py "${BASE_URL}/${STAGE_DB}" "$FOLDER_PATH" >&2
@@ -44,11 +57,13 @@ case "$1" in
     }
     trap cleanup EXIT
 
-    # 2. Генерируем SQL-миграцию через migra (--unsafe разрешает DROP/ALTER колонок и типов)
-    # migra возвращает код 2, если есть отличия, и 0, если отличий нет — поэтому обрабатываем код возврата
-    echo "[2/3] Comparing target database with stage schema via migra..." >&2
+    echo "[2/3] Comparing schemas via migra ($DIRECTION)..." >&2
     set +e
-    DIFF_SQL=$(migra --unsafe "$TARGET_URL" "$STAGE_URL")
+    if [ "$DIRECTION" = "--from-db" ]; then
+      DIFF_SQL=$(migra --unsafe "$STAGE_URL" "$TARGET_URL")
+    else
+      DIFF_SQL=$(migra --unsafe "$TARGET_URL" "$STAGE_URL")
+    fi
     MIGRA_EXIT=$?
     set -e
 
@@ -66,19 +81,33 @@ case "$1" in
     ;;
   update)
     if [ "$#" -lt 2 ]; then
-      echo "Usage: update <target_db_url> [sql_file_or_folder=/out]"
+      echo "Usage: update <target_db_url> [sql_file | <--from-files|--from-db> [folder_path=/out]]"
       exit 1
     fi
     TARGET_URL="$2"
-    SOURCE_PATH="${3:-/out}"
+    SOURCE_PATH="/out"
+    DIRECTION=""
 
-    # Вариант 1: Передан готовый .sql файл миграции
+    shift 2
+    for arg in "$@"; do
+      case "$arg" in
+        --from-files|--from-db) DIRECTION="$arg" ;;
+        *)                      SOURCE_PATH="$arg" ;;
+      esac
+    done
+
+    # Вариант 1: Передан готовый .sql файл миграции — накатываем напрямую без флага направления
     if [ -f "$SOURCE_PATH" ]; then
       echo "Applying migration file: $SOURCE_PATH..."
       exec psql "$TARGET_URL" -v ON_ERROR_STOP=1 --single-transaction -f "$SOURCE_PATH"
     fi
 
-    # Вариант 2: Передана папка — генерируем diff через migra и применяем в одной транзакции
+    # Вариант 2: Сравнение с папкой — требуем явный флаг направления
+    if [ -z "$DIRECTION" ]; then
+      echo "Error: Direction flag is required! Specify either --from-files (files -> DB) or --from-db (DB -> files)." >&2
+      exit 1
+    fi
+
     BASE_URL=$(echo "$TARGET_URL" | sed -E 's|^([^?]+)/[^/?]+(\?.*)?$|\1|')
     QUERY_PARAMS=$(echo "$TARGET_URL" | sed -nE 's|^[^?]+(\?.*)$|\1|p')
 
@@ -96,9 +125,13 @@ case "$1" in
     }
     trap cleanup EXIT
 
-    echo "[2/3] Comparing target database with stage schema via migra..."
+    echo "[2/3] Comparing schemas via migra ($DIRECTION)..."
     set +e
-    DIFF_SQL=$(migra --unsafe "$TARGET_URL" "$STAGE_URL")
+    if [ "$DIRECTION" = "--from-db" ]; then
+      DIFF_SQL=$(migra --unsafe "$STAGE_URL" "$TARGET_URL")
+    else
+      DIFF_SQL=$(migra --unsafe "$TARGET_URL" "$STAGE_URL")
+    fi
     MIGRA_EXIT=$?
     set -e
 
