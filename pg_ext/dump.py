@@ -81,40 +81,6 @@ noise_prefixes = (
     "SET default_table_access_method ="
 )
 
-def wrap_constraint_if_not_exists(match: re.Match) -> str:
-    full_stmt = match.group(0).strip()
-    raw_con_name = match.group(1)
-    clean_con_name = raw_con_name.strip('"').replace("'", "''")
-    indented_stmt = "\n".join("        " + line for line in full_stmt.splitlines())
-    return (
-        f"DO $$ BEGIN\n"
-        f"    IF NOT EXISTS (\n"
-        f"        SELECT 1 FROM pg_constraint WHERE conname = '{clean_con_name}'\n"
-        f"    ) THEN\n"
-        f"{indented_stmt}\n"
-        f"    END IF;\n"
-        f"END $$;"
-    )
-
-def wrap_identity_if_not_exists(match: re.Match) -> str:
-    full_stmt = match.group(0).strip()
-    table_ref = match.group(1).strip().replace("'", "''")
-    raw_col_name = match.group(2).strip()
-    clean_col_name = raw_col_name.strip('"').replace("'", "''")
-    indented_stmt = "\n".join("        " + line for line in full_stmt.splitlines())
-    return (
-        f"DO $$ BEGIN\n"
-        f"    IF EXISTS (\n"
-        f"        SELECT 1 FROM pg_attribute\n"
-        f"        WHERE attrelid = '{table_ref}'::regclass\n"
-        f"          AND attname = '{clean_col_name}'\n"
-        f"          AND attidentity = ''\n"
-        f"    ) THEN\n"
-        f"{indented_stmt}\n"
-        f"    END IF;\n"
-        f"END $$;"
-    )
-
 def clean_sql(raw_sql: str) -> str:
     cleaned = []
     for line in raw_sql.splitlines(keepends=True):
@@ -123,34 +89,7 @@ def clean_sql(raw_sql: str) -> str:
             continue
         cleaned.append(line)
     text = "".join(cleaned).strip()
-    if not text:
-        return ""
-
-    text = re.sub(
-        r'^CREATE\s+(FUNCTION|PROCEDURE|VIEW|AGGREGATE|RULE|TRIGGER)\b',
-        r'CREATE OR REPLACE \1',
-        text,
-        flags=re.MULTILINE
-    )
-    text = re.sub(
-        r'^CREATE\s+((?:UNIQUE\s+)?INDEX|MATERIALIZED\s+VIEW|TABLE|SCHEMA|SEQUENCE)\b',
-        r'CREATE \1 IF NOT EXISTS',
-        text,
-        flags=re.MULTILINE
-    )
-    text = re.sub(
-        r'^ALTER TABLE\b[\s\S]*?\bADD CONSTRAINT\s+("[^"]+"|\S+)[\s\S]*?;',
-        wrap_constraint_if_not_exists,
-        text,
-        flags=re.MULTILINE
-    )
-    text = re.sub(
-        r'^ALTER TABLE(?:\s+ONLY)?\s+(.+?)\s+ALTER COLUMN\s+("[^"]+"|\S+)\s+ADD GENERATED[\s\S]*?;',
-        wrap_identity_if_not_exists,
-        text,
-        flags=re.MULTILINE
-    )
-    return text + "\n"
+    return (text + "\n") if text else ""
 
 def sanitize_filename(name: str) -> str:
     name = re.sub(r'\(.*?\)', '', name).strip()
@@ -218,18 +157,14 @@ with tempfile.TemporaryDirectory() as tmpdir:
         if folder == "sequences" and ("OWNED BY" in cleaned_sql or "ADD GENERATED" in cleaned_sql):
             seq_lines = []
             owned_lines = []
-            # Разделяем по точке с запятой, учитывая возможные блоки DO $$ ... END $$;
-            parts = re.split(r'(?<=END \$\$;)\s*|;\s*(?:\n|$)', cleaned_sql)
-            for stmt in parts:
+            for stmt in re.split(r';\s*(?:\n|$)', cleaned_sql):
                 s = stmt.strip()
                 if not s:
                     continue
-                if not s.endswith(";"):
-                    s += ";"
                 if "OWNED BY" in s or "ADD GENERATED" in s:
-                    owned_lines.append(s + "\n")
+                    owned_lines.append(s + ";\n")
                 else:
-                    seq_lines.append(s + "\n")
+                    seq_lines.append(s + ";\n")
 
             if seq_lines:
                 target_folder = os.path.join(out_dir, "sequences")
