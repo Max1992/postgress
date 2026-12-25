@@ -21,7 +21,7 @@ docker build -t pg-ext .
 Сохраняет дамп структуры из указанной базы в локальную папку на вашем компьютере:
 
 ```bash
-docker run --rm -v "/[путь_к_папке]:/out" pg-ext /usr/local/bin/dump.py "postgresql://[username]:[password]@[server]:5432/[databasename]" /out
+docker run --rm -v "/[путь_к_папке]:/out" pg-ext dump "postgresql://[username]:[password]@[server]:5432/[databasename]"
 ```
 
 ### 3. Восстановление структуры базы данных (Restore)
@@ -29,8 +29,18 @@ docker run --rm -v "/[путь_к_папке]:/out" pg-ext /usr/local/bin/dump.p
 Применяет сохранённый дамп структуры к целевой базе данных (в примере ниже используется `host.docker.internal` для подключения к локальному PostgreSQL на хост-машине):
 
 ```bash
-docker run --rm -v "/[путь_к_папке]:/out" pg-ext /usr/local/bin/restore.py "postgresql://[username]:[password]@host.docker.internal:5432/[databasename]" /out
+docker run --rm -v "/[путь_к_папке]:/out" pg-ext restore "postgresql://[username]:[password]@host.docker.internal:5432/[databasename]"
 ```
+
+### 4. Запись логов выполнения в файл (опционально)
+
+Чтобы сохранить весь консольный вывод и возможные ошибки в лог-файл на хост-машине, добавьте в конец команды `> output.log 2>&1`:
+
+```bash
+docker run --rm -v "/[путь_к_папке]:/out" pg-ext dump "postgresql://[username]:[password]@[server]:5432/[databasename]" > dump.log 2>&1
+```
+
+*(Примечание: не используйте флаг `-t` при перенаправлении вывода в файл, чтобы избежать попадания лишних управляющих символов в лог).*
 
 ---
 
