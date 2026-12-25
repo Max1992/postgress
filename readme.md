@@ -39,28 +39,28 @@ docker run --rm -v "/[путь_к_папке]:/out" pg-ext restore "postgresql:/
 Сравнивает целевую базу данных со структурой в папке (по умолчанию `/out`, разворачивая её во временную БД `_migra_stage_tmp`) и формирует SQL-скрипт миграции через `migra --unsafe`.
 
 **Обязательный флаг направления:**
-* **`--from-files`** — привести БД к виду файлов (миграция «файлы → БД»).
-* **`--from-db`** — сгенерировать обратную миграцию (привести файлы к виду текущей БД, «БД → файлы»).
+* **`--from-folder`** — привести БД к виду файлов из папки (миграция «папка → БД»).
+* **`--from-db`** — сгенерировать обратную миграцию (привести структуру папки к виду текущей БД, «БД → папка»).
 
 * **Вывести SQL-миграцию в консоль (`stdout`):**
   ```bash
-  docker run --rm -v "/[путь_к_папке]:/out" pg-ext diff "postgresql://[username]:[password]@host.docker.internal:5432/[databasename]" --from-files
+  docker run --rm -v "/[путь_к_папке]:/out" pg-ext diff "postgresql://[username]:[password]@host.docker.internal:5432/[databasename]" --from-folder
   ```
 
 * **Сохранить SQL-миграцию сразу в `.sql` файл внутри примонтированной папки:**
   ```bash
-  docker run --rm -v "/[путь_к_папке]:/out" pg-ext diff "postgresql://[username]:[password]@host.docker.internal:5432/[databasename]" --from-files /out/migration.sql
+  docker run --rm -v "/[путь_к_папке]:/out" pg-ext diff "postgresql://[username]:[password]@host.docker.internal:5432/[databasename]" --from-folder /out/migration.sql
   ```
 
-*(Примечание: прогресс выполнения `[1/3] ... [3/3]` выводится в поток ошибок `stderr`, поэтому при перенаправлении `> migration.sql` в файл попадёт только чистый SQL-код. Аргументы `--from-files`/`--from-db`, `*.sql` и путь к нестандартной папке `/custom_dir` после URL можно указывать в любом порядке).*
+*(Примечание: прогресс выполнения `[1/3] ... [3/3]` выводится в поток ошибок `stderr`, поэтому при перенаправлении `> migration.sql` в файл попадёт только чистый SQL-код. Аргументы `--from-folder`/`--from-db`, `*.sql` и путь к нестандартной папке `/custom_dir` после URL можно указывать в любом порядке).*
 
 ### 5. Обновление структуры базы данных (`update`)
 
 Поддерживает два режима работы. Все изменения накатываются в **единой транзакции** (`--single-transaction`) с остановкой при первой ошибке (`ON_ERROR_STOP=1`):
 
-* **Режим 1: Сравнить с папкой со схемой и сразу применить изменения (требует флаг `--from-files` или `--from-db`):**
+* **Режим 1: Сравнить с папкой со схемой и сразу применить изменения (требует флаг `--from-folder` или `--from-db`):**
   ```bash
-  docker run --rm -v "/[путь_к_папке]:/out" pg-ext update "postgresql://[username]:[password]@host.docker.internal:5432/[databasename]" --from-files
+  docker run --rm -v "/[путь_к_папке]:/out" pg-ext update "postgresql://[username]:[password]@host.docker.internal:5432/[databasename]" --from-folder
   ```
   *(По умолчанию используется папка `/out`; при необходимости можно дописать путь к другой директории, например `/custom_dir`).*
 

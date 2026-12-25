@@ -18,7 +18,7 @@ case "$1" in
     ;;
   diff)
     if [ "$#" -lt 3 ]; then
-      echo "Usage: diff <target_db_url> <--from-files|--from-db> [output_sql_file] [folder_path=/out]"
+      echo "Usage: diff <target_db_url> <--from-folder|--from-db> [output_sql_file] [folder_path=/out]"
       exit 1
     fi
     TARGET_URL="$2"
@@ -29,14 +29,14 @@ case "$1" in
     shift 2
     for arg in "$@"; do
       case "$arg" in
-        --from-files|--from-db) DIRECTION="$arg" ;;
-        *.sql)                  OUT_FILE="$arg" ;;
-        *)                      FOLDER_PATH="$arg" ;;
+        --from-folder|--from-db) DIRECTION="$arg" ;;
+        *.sql)                   OUT_FILE="$arg" ;;
+        *)                       FOLDER_PATH="$arg" ;;
       esac
     done
 
     if [ -z "$DIRECTION" ]; then
-      echo "Error: Direction flag is required! Specify either --from-files (files -> DB) or --from-db (DB -> files)." >&2
+      echo "Error: Direction flag is required! Specify either --from-folder (folder -> DB) or --from-db (DB -> folder)." >&2
       exit 1
     fi
 
@@ -81,7 +81,7 @@ case "$1" in
     ;;
   update)
     if [ "$#" -lt 2 ]; then
-      echo "Usage: update <target_db_url> [sql_file | <--from-files|--from-db> [folder_path=/out]]"
+      echo "Usage: update <target_db_url> [sql_file | <--from-folder|--from-db> [folder_path=/out]]"
       exit 1
     fi
     TARGET_URL="$2"
@@ -91,8 +91,8 @@ case "$1" in
     shift 2
     for arg in "$@"; do
       case "$arg" in
-        --from-files|--from-db) DIRECTION="$arg" ;;
-        *)                      SOURCE_PATH="$arg" ;;
+        --from-folder|--from-db) DIRECTION="$arg" ;;
+        *)                       SOURCE_PATH="$arg" ;;
       esac
     done
 
@@ -104,7 +104,7 @@ case "$1" in
 
     # Вариант 2: Сравнение с папкой — требуем явный флаг направления
     if [ -z "$DIRECTION" ]; then
-      echo "Error: Direction flag is required! Specify either --from-files (files -> DB) or --from-db (DB -> files)." >&2
+      echo "Error: Direction flag is required! Specify either --from-folder (folder -> DB) or --from-db (DB -> folder)." >&2
       exit 1
     fi
 
