@@ -48,7 +48,7 @@ TYPE_FOLDER_MAP = {
     "MATERIALIZED VIEW": "materialized_views",
     "INDEX": "indexes",
     "CONSTRAINT": "constraints",
-    "FK CONSTRAINT": "constraints",
+    "FK CONSTRAINT": "fk_constraints",
     "TRIGGER": "triggers",
     "RULE": "rules",
     "POLICY": "policies",

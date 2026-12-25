@@ -47,7 +47,7 @@ def wrap_identity_if_not_exists(match: re.Match) -> str:
     )
 
 def make_idempotent(sql_text: str) -> str:
-    # Если это функция или процедура (есть тело AS $$ ... $$), меняем только заголовок и не трогаем тело
+    # Если это функция или процедура, меняем только заголовок и не трогаем тело
     if re.search(r'^CREATE\s+(?:FUNCTION|PROCEDURE)\b', sql_text, flags=re.MULTILINE):
         return re.sub(
             r'^CREATE\s+(FUNCTION|PROCEDURE)\b',
@@ -112,7 +112,8 @@ stages = [
     ("BASE OBJECTS", ["roles", "schemas", "extensions", "types", "domains", "sequences"]),
     ("TABLES", ["tables", "sequence_owned_by", "foreign_tables"]),
     ("CODE & VIEWS", ["functions", "procedures", "aggregates", "operators", "views", "materialized_views", "matviews"]),
-    ("CONSTRAINTS & TRIGGERS", ["indexes", "constraints", "triggers", "rules", "policies", "privileges"])
+    ("INDEXES & PRIMARY KEYS", ["indexes", "constraints"]),
+    ("FOREIGN KEYS & TRIGGERS", ["fk_constraints", "triggers", "rules", "policies", "privileges"])
 ]
 
 applied_total = 0
