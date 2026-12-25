@@ -36,7 +36,7 @@ Set-ExecutionPolicy -Scope CurrentUser -ExecutionPolicy RemoteSigned
 
 **Обязательные параметры подключения для всех команд:**
 * **`-ServerName`** — адрес сервера БД (например, `host.docker.internal` для локального сервера или IP/домен удалённого сервера).
-* **`-DatabaseName`** — имя базы данных (в скриптах структуры также используется как имя подпапки для файлов).
+* **`-DatabaseName`** — имя базы данных (в скриптах структуры также используется как имя подпапки внутри `-OutputDir` / `-SourceDir`).
 * **`-UserName`** — имя пользователя PostgreSQL.
 * **`-Password`** — пароль пользователя (может содержать любые спецсимволы).
 
@@ -52,7 +52,7 @@ Set-ExecutionPolicy -Scope CurrentUser -ExecutionPolicy RemoteSigned
 ```
 
 ### Развёртывание схемы с нуля (`restore.ps1`)
-Создаёт целевую БД (если она отсутствует) и разворачивает структуру из `<SourceDir>\<DatabaseName>`:
+Создаёт целевую БД (если она отсутствует) и разворачивает структуру из подпапки `<SourceDir>\<DatabaseName>` *(в `-SourceDir` указывается родительская папка, без имени самой базы)*:
 
 ```powershell
 .\restore.ps1 -ServerName "host.docker.internal" -DatabaseName "AVON_231226" -UserName "postgres" -Password "pwd" -SourceDir "C:\work\pg"
@@ -63,18 +63,18 @@ Set-ExecutionPolicy -Scope CurrentUser -ExecutionPolicy RemoteSigned
 ## 4. Генерация и применение SQL-миграций
 
 ### Генерация файла миграции (`diff.ps1`)
-Сравнивает целевую БД с папкой `<SourceDir>\<DatabaseName>` (разворачивая её во временную БД `_migra_stage_tmp`) и сохраняет SQL-скрипт изменений в `<SourceDir>\<OutFile>` (по умолчанию `migrate.sql`).
+Сравнивает целевую БД с подпапкой `<SourceDir>\<DatabaseName>` (разворачивая её во временную БД `_migra_stage_tmp`) и сохраняет SQL-скрипт изменений по пути `-OutFile` (по умолчанию `.\migrate.sql`; может располагаться в любой отдельной директории).
 
 **Обязательный флаг направления (`-Direction`):**
 * **`--from-folder`** — привести БД к виду файлов из папки (миграция «папка → БД»).
 * **`--from-db`** — сгенерировать обратную миграцию (привести структуру папки к виду текущей БД, «БД → папка»).
 
 ```powershell
-# Обновление БД под локальные файлы
-.\diff.ps1 -ServerName "host.docker.internal" -DatabaseName "AVON_231226" -UserName "postgres" -Password "pwd" -Direction --from-folder -OutFile "migrate.sql" -SourceDir "C:\work\pg"
+# Обновление БД под локальные файлы (в -SourceDir указывается родительская папка)
+.\diff.ps1 -ServerName "host.docker.internal" -DatabaseName "AVON_231226" -UserName "postgres" -Password "pwd" -Direction --from-folder -OutFile "C:\work\pg\migrate.sql" -SourceDir "C:\work\pg"
 
 # Обратная миграция от БД к папке
-.\diff.ps1 -ServerName "host.docker.internal" -DatabaseName "AVON_231226" -UserName "postgres" -Password "pwd" -Direction --from-db -OutFile "revert.sql" -SourceDir "C:\work\pg"
+.\diff.ps1 -ServerName "host.docker.internal" -DatabaseName "AVON_231226" -UserName "postgres" -Password "pwd" -Direction --from-db -OutFile "C:\work\pg\revert.sql" -SourceDir "C:\work\pg"
 ```
 
 ### Применение файла миграции (`update.ps1`)
@@ -131,7 +131,7 @@ Set-ExecutionPolicy -Scope CurrentUser -ExecutionPolicy RemoteSigned
 ```sql
 SELECT 
     table_schema || '.' || table_name AS "tblName",
-    ((xpath('/row/cnt/text()', xml_count))[1])::text::bigint AS row_count
+    ((xpath('/row/cnt/text()', xml_count)))::text::bigint AS row_count
 FROM (
     SELECT 
         table_schema,
